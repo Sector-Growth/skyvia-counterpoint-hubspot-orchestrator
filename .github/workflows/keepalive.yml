@@ -1,0 +1,33 @@
+name: keepalive
+
+# GitHub disables a repository's scheduled workflows after 60 days with no
+# commits, and does it silently. That is exactly how the nightly sync died on
+# 2026-08-25: the last commit was 2026-06-26, the cron switched itself off, and
+# nobody noticed until the client reported five days of missing orders.
+#
+# Workflow runs do NOT count as repository activity — only commits do. So this
+# job pushes a heartbeat commit twice a month, which keeps the 60-day clock from
+# ever running out for both this workflow and sync.yml. Four heartbeats fit
+# inside every 60-day window, so several can fail before the schedule is at risk.
+
+on:
+  schedule:
+    - cron: '0 14 1,15 * *'  # 1st + 15th, 10 AM ET — chain is idle (it runs 5:30 PM-2 AM ET)
+  workflow_dispatch:
+
+permissions:
+  contents: write  # the repo default is read-only; the heartbeat push needs this
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Push heartbeat commit
+        run: |
+          date -u +'%Y-%m-%dT%H:%M:%SZ' > .github/last-keepalive
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/last-keepalive
+          git commit -m 'chore: keepalive heartbeat (resets the 60-day schedule-disable clock)'
+          git push

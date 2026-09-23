@@ -13,9 +13,29 @@ A scheduled GitHub Actions workflow that runs a chain of [Skyvia](https://skyvia
 
 ## Schedule
 
-Runs Sunday and Wednesday at **02:00 UTC** (= 10:00 PM US/Eastern during EDT, 9:00 PM during EST).
+Runs every weekday. The cron fires at 16:00 UTC, then a `gate` job holds the chain until exactly
+**5:30 PM US/Eastern** (DST-aware) before step-1 starts — GitHub's schedule drift is large and
+variable (2-5 hours), so the gate, not the cron, is what fixes the start time. That lands the
+chain after the client's 6 PM data-entry cutoff and finishes it clear of the midnight-to-5 AM
+patching window on the CounterPoint server.
 
-Edit the `cron` line in `.github/workflows/sync.yml` to change.
+Edit the `cron` line and the gate's target time in `.github/workflows/sync.yml` to change.
+
+### Keeping the schedule alive
+
+**GitHub disables scheduled workflows after 60 days with no commits to the repository, silently.**
+This happened on 2026-08-25 — the sync stopped for five days before the client reported missing
+orders. Workflow runs don't count as activity; only commits do.
+
+`.github/workflows/keepalive.yml` guards against it by pushing a heartbeat commit to
+`.github/last-keepalive` on the 1st and 15th of each month, so the clock never reaches 60 days.
+
+If the sync ever stops firing with no failed run to show for it, check this first:
+
+```bash
+gh api repos/<owner>/<repo>/actions/workflows --jq '.workflows[] | {name, state}'
+# state "disabled_inactivity" => gh workflow enable sync -R <owner>/<repo>
+```
 
 ## Required secrets
 
